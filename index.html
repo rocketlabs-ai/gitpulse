@@ -175,6 +175,7 @@ footer{
 }
 
 /* Responsive */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
 @media(max-width:520px){
   .input-group{flex-direction:column}
   .btn{width:100%}
@@ -192,6 +193,7 @@ footer{
   </header>
 
   <div class="input-group">
+    <label for="repoInput" class="sr-only">GitHub repository</label>
     <input type="text" id="repoInput" placeholder="owner/repo or https://github.com/owner/repo" spellcheck="false" autocomplete="off">
     <button class="btn" id="generateBtn" onclick="generate()">Generate</button>
   </div>
@@ -210,7 +212,7 @@ footer{
     </label>
   </div>
 
-  <div id="status" class="status" style="display:none"></div>
+  <div id="status" class="status" role="status" aria-live="polite" style="display:none"></div>
 
   <div id="output" class="changelog" style="display:none">
     <div class="changelog-header">
@@ -228,7 +230,7 @@ footer{
   <footer>Built by Rocket Labs AI</footer>
 </div>
 
-<div id="toast" class="toast"></div>
+<div id="toast" class="toast" role="alert" aria-live="assertive"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -237,18 +239,24 @@ const $ = id => document.getElementById(id);
 function parseRepo(input) {
   input = input.trim().replace(/\/+$/, '');
   // Full URL
-  const urlMatch = input.match(/github\.com\/([^\/]+)\/([^\/\?#]+)/);
+  const urlMatch = input.match(/github\.com\/([\w.-]+)\/([\w.-]+)/);
   if (urlMatch) return `${urlMatch[1]}/${urlMatch[2].replace(/\.git$/, '')}`;
   // owner/repo
   if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(input)) return input;
   return null;
 }
 
-function showStatus(msg, isError) {
+function showStatus(msg, isError, showSpinner) {
   const el = $('status');
   el.style.display = 'block';
   el.className = 'status' + (isError ? ' error' : '');
-  el.innerHTML = msg;
+  el.textContent = '';
+  if (showSpinner) {
+    const sp = document.createElement('span');
+    sp.className = 'spinner';
+    el.appendChild(sp);
+  }
+  el.appendChild(document.createTextNode(msg));
 }
 function hideStatus() { $('status').style.display = 'none'; }
 
@@ -266,7 +274,7 @@ let lastCommits = [];
 async function generate() {
   const repo = parseRepo($('repoInput').value);
   if (!repo) {
-    showStatus('Enter a valid GitHub repo (e.g. <code>owner/repo</code>)', true);
+    showStatus('Enter a valid GitHub repo (e.g. owner/repo)', true);
     return;
   }
 
@@ -275,7 +283,7 @@ async function generate() {
 
   $('generateBtn').disabled = true;
   $('output').style.display = 'none';
-  showStatus('<span class="spinner"></span>Fetching commits from <strong>' + repo + '</strong>...', false);
+  showStatus('Fetching commits from ' + repo + '...', false, true);
 
   try {
     // Fetch commits (paginated if >100)
@@ -402,7 +410,9 @@ function generateMarkdown(repo, groups, sortedDates) {
 }
 
 function copyMarkdown() {
-  navigator.clipboard.writeText(lastMarkdown).then(() => showToast('Markdown copied!'));
+  navigator.clipboard.writeText(lastMarkdown)
+    .then(() => showToast('Markdown copied!'))
+    .catch(() => showToast('Copy failed — try selecting manually'));
 }
 
 function toggleMarkdown() {
@@ -417,6 +427,8 @@ function toggleMarkdown() {
 
 function downloadHtml() {
   const repo = lastRepo;
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const safeRepo = esc(repo);
   const groups = {};
   lastCommits.forEach(c => {
     const date = c.commit.author.date.split('T')[0];
@@ -430,7 +442,7 @@ function downloadHtml() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Changelog — ${repo}</title>
+<title>Changelog — ${safeRepo}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;padding:32px 16px;line-height:1.6}
@@ -448,7 +460,7 @@ footer{margin-top:32px;padding-top:16px;border-top:1px solid #30363d;font-size:.
 </head>
 <body>
 <div class="container">
-<h1>Changelog — <span>${repo}</span></h1>
+<h1>Changelog — <span>${safeRepo}</span></h1>
 `;
 
   sortedDates.forEach(date => {
@@ -456,10 +468,11 @@ footer{margin-top:32px;padding-top:16px;border-top:1px solid #30363d;font-size:.
     const dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     html += `<h2>${dateStr}</h2>\n<ul>\n`;
     groups[date].forEach(c => {
-      const msg = c.commit.message.split('\n')[0].replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const msg = esc(c.commit.message.split('\n')[0]);
       const hash = c.sha.substring(0, 7);
-      const author = c.commit.author.name.replace(/</g,'&lt;');
-      html += `<li><code><a href="${c.html_url}" target="_blank">${hash}</a></code> ${msg} — <em>${author}</em></li>\n`;
+      const author = esc(c.commit.author.name);
+      const safeUrl = esc(c.html_url);
+      html += `<li><code><a href="${safeUrl}" target="_blank">${hash}</a></code> ${msg} — <em>${author}</em></li>\n`;
     });
     html += `</ul>\n`;
   });
