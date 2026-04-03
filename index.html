@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitPulse — Changelog Generator</title>
+<meta name="description" content="Generate polished changelogs from any public GitHub repo. No auth required.">
+<meta property="og:title" content="GitPulse — Changelog Generator">
+<meta property="og:description" content="Turn GitHub commits into clean, shareable changelogs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;
+  --surface:#161b22;
+  --border:#30363d;
+  --text:#e6edf3;
+  --muted:#8b949e;
+  --accent:#58a6ff;
+  --accent-hover:#79c0ff;
+  --green:#3fb950;
+  --orange:#d29922;
+  --red:#f85149;
+  --radius:8px;
+  --font-sans:'Inter',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+html{font-size:16px}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font-sans);
+  min-height:100dvh;
+  line-height:1.6;
+}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-hover);text-decoration:underline}
+
+.container{max-width:800px;margin:0 auto;padding:24px 16px 80px}
+
+/* Header */
+header{text-align:center;margin-bottom:40px;padding-top:32px}
+h1{font-size:clamp(1.8rem,4vw,2.4rem);font-weight:700;letter-spacing:-0.5px;margin-bottom:8px}
+h1 .accent{color:var(--accent)}
+.subtitle{color:var(--muted);font-size:.95rem}
+
+/* Input area */
+.input-group{
+  display:flex;gap:8px;margin-bottom:12px;
+}
+.input-group input{
+  flex:1;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:12px 16px;
+  color:var(--text);
+  font-family:var(--font-mono);
+  font-size:.9rem;
+  outline:none;
+  transition:border-color .2s;
+}
+.input-group input:focus{border-color:var(--accent)}
+.input-group input::placeholder{color:var(--muted)}
+.btn{
+  background:var(--accent);
+  color:#fff;
+  border:none;
+  border-radius:var(--radius);
+  padding:12px 24px;
+  font-family:var(--font-sans);
+  font-weight:600;
+  font-size:.9rem;
+  cursor:pointer;
+  transition:background .2s,transform .1s;
+  white-space:nowrap;
+}
+.btn:hover{background:var(--accent-hover)}
+.btn:active{transform:scale(0.97)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn--secondary{
+  background:transparent;
+  border:1px solid var(--border);
+  color:var(--text);
+}
+.btn--secondary:hover{border-color:var(--muted);background:var(--surface)}
+.btn--green{background:var(--green)}
+.btn--green:hover{background:#4cc960}
+
+.options{
+  display:flex;gap:12px;align-items:center;margin-bottom:24px;flex-wrap:wrap;
+}
+.options label{color:var(--muted);font-size:.85rem;display:flex;align-items:center;gap:6px;cursor:pointer}
+.options select{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:4px;padding:4px 8px;color:var(--text);font-size:.85rem;
+}
+
+/* Status */
+.status{
+  text-align:center;padding:16px;color:var(--muted);font-size:.9rem;
+}
+.status.error{color:var(--red)}
+.status .spinner{
+  display:inline-block;width:18px;height:18px;
+  border:2px solid var(--border);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .6s linear infinite;
+  vertical-align:middle;margin-right:8px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Changelog output */
+.changelog{margin-top:24px}
+.changelog-header{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:16px;flex-wrap:wrap;gap:8px;
+}
+.changelog-header h2{font-size:1.1rem;font-weight:600}
+.changelog-actions{display:flex;gap:8px}
+
+.day-group{margin-bottom:24px}
+.day-group h3{
+  font-size:.85rem;font-weight:600;color:var(--accent);
+  text-transform:uppercase;letter-spacing:1px;
+  padding-bottom:8px;border-bottom:1px solid var(--border);
+  margin-bottom:12px;
+}
+.commit{
+  display:flex;gap:12px;padding:8px 0;
+  border-bottom:1px solid rgba(48,54,61,0.4);
+}
+.commit:last-child{border-bottom:none}
+.commit-hash{
+  font-family:var(--font-mono);font-size:.8rem;color:var(--muted);
+  flex-shrink:0;min-width:64px;
+}
+.commit-msg{font-size:.9rem;flex:1}
+.commit-author{
+  font-size:.8rem;color:var(--muted);flex-shrink:0;
+}
+
+/* Markdown preview */
+.md-preview{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:16px 20px;
+  font-family:var(--font-mono);
+  font-size:.82rem;
+  line-height:1.7;
+  white-space:pre-wrap;
+  word-break:break-word;
+  color:var(--muted);
+  max-height:500px;
+  overflow-y:auto;
+  display:none;
+}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--green);color:#fff;padding:10px 24px;border-radius:var(--radius);
+  font-size:.9rem;font-weight:500;opacity:0;transition:all .3s ease;
+  pointer-events:none;z-index:100;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Footer */
+footer{
+  text-align:center;margin-top:48px;padding-top:24px;
+  border-top:1px solid var(--border);
+  font-size:.8rem;color:var(--muted);
+}
+
+/* Responsive */
+@media(max-width:520px){
+  .input-group{flex-direction:column}
+  .btn{width:100%}
+  .commit{flex-direction:column;gap:4px}
+  .commit-author{align-self:flex-start}
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>Git<span class="accent">Pulse</span></h1>
+    <p class="subtitle">Generate polished changelogs from any public GitHub repo</p>
+  </header>
+
+  <div class="input-group">
+    <input type="text" id="repoInput" placeholder="owner/repo or https://github.com/owner/repo" spellcheck="false" autocomplete="off">
+    <button class="btn" id="generateBtn" onclick="generate()">Generate</button>
+  </div>
+
+  <div class="options">
+    <label>
+      Commits:
+      <select id="commitCount">
+        <option value="20">20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+    </label>
+    <label>
+      <input type="checkbox" id="showMerges" checked> Include merge commits
+    </label>
+  </div>
+
+  <div id="status" class="status" style="display:none"></div>
+
+  <div id="output" class="changelog" style="display:none">
+    <div class="changelog-header">
+      <h2 id="repoName"></h2>
+      <div class="changelog-actions">
+        <button class="btn btn--secondary" onclick="copyMarkdown()">Copy Markdown</button>
+        <button class="btn btn--secondary" onclick="toggleMarkdown()">View Raw</button>
+        <button class="btn btn--green" onclick="downloadHtml()">Download HTML</button>
+      </div>
+    </div>
+    <div id="mdPreview" class="md-preview"></div>
+    <div id="changelogBody"></div>
+  </div>
+
+  <footer>Built by Rocket Labs AI</footer>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Parse repo from various input formats
+function parseRepo(input) {
+  input = input.trim().replace(/\/+$/, '');
+  // Full URL
+  const urlMatch = input.match(/github\.com\/([^\/]+)\/([^\/\?#]+)/);
+  if (urlMatch) return `${urlMatch[1]}/${urlMatch[2].replace(/\.git$/, '')}`;
+  // owner/repo
+  if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(input)) return input;
+  return null;
+}
+
+function showStatus(msg, isError) {
+  const el = $('status');
+  el.style.display = 'block';
+  el.className = 'status' + (isError ? ' error' : '');
+  el.innerHTML = msg;
+}
+function hideStatus() { $('status').style.display = 'none'; }
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+let lastMarkdown = '';
+let lastRepo = '';
+let lastCommits = [];
+
+async function generate() {
+  const repo = parseRepo($('repoInput').value);
+  if (!repo) {
+    showStatus('Enter a valid GitHub repo (e.g. <code>owner/repo</code>)', true);
+    return;
+  }
+
+  const count = parseInt($('commitCount').value);
+  const showMerges = $('showMerges').checked;
+
+  $('generateBtn').disabled = true;
+  $('output').style.display = 'none';
+  showStatus('<span class="spinner"></span>Fetching commits from <strong>' + repo + '</strong>...', false);
+
+  try {
+    // Fetch commits (paginated if >100)
+    const perPage = Math.min(count, 100);
+    const pages = Math.ceil(count / 100);
+    let allCommits = [];
+
+    for (let page = 1; page <= pages; page++) {
+      const remaining = count - allCommits.length;
+      const fetchCount = Math.min(remaining, 100);
+      const url = `https://api.github.com/repos/${repo}/commits?per_page=${fetchCount}&page=${page}`;
+      const res = await fetch(url);
+
+      if (res.status === 404) throw new Error('Repository not found. Make sure it exists and is public.');
+      if (res.status === 403) throw new Error('GitHub API rate limit exceeded. Try again in a few minutes (60 req/hr for unauthenticated).');
+      if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
+
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) break;
+      allCommits.push(...data);
+    }
+
+    if (allCommits.length === 0) throw new Error('No commits found in this repository.');
+
+    // Filter merge commits
+    if (!showMerges) {
+      allCommits = allCommits.filter(c => !c.commit.message.startsWith('Merge '));
+    }
+
+    lastRepo = repo;
+    lastCommits = allCommits;
+    renderChangelog(repo, allCommits);
+    hideStatus();
+  } catch (err) {
+    showStatus(err.message, true);
+    $('output').style.display = 'none';
+  } finally {
+    $('generateBtn').disabled = false;
+  }
+}
+
+function renderChangelog(repo, commits) {
+  $('repoName').textContent = repo;
+  $('mdPreview').style.display = 'none';
+
+  // Group by date
+  const groups = {};
+  commits.forEach(c => {
+    const date = c.commit.author.date.split('T')[0];
+    if (!groups[date]) groups[date] = [];
+    groups[date].push(c);
+  });
+
+  // Render HTML
+  const body = $('changelogBody');
+  body.innerHTML = '';
+
+  const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+  sortedDates.forEach(date => {
+    const group = document.createElement('div');
+    group.className = 'day-group';
+
+    const h3 = document.createElement('h3');
+    const d = new Date(date + 'T12:00:00Z');
+    h3.textContent = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    group.appendChild(h3);
+
+    groups[date].forEach(c => {
+      const div = document.createElement('div');
+      div.className = 'commit';
+
+      const hash = document.createElement('a');
+      hash.className = 'commit-hash';
+      hash.textContent = c.sha.substring(0, 7);
+      hash.href = c.html_url;
+      hash.target = '_blank';
+      hash.rel = 'noopener';
+
+      const msg = document.createElement('span');
+      msg.className = 'commit-msg';
+      // Clean up: take first line, strip conventional commit prefix formatting
+      const firstLine = c.commit.message.split('\n')[0];
+      msg.textContent = firstLine;
+
+      const author = document.createElement('span');
+      author.className = 'commit-author';
+      author.textContent = c.commit.author.name;
+
+      div.appendChild(hash);
+      div.appendChild(msg);
+      div.appendChild(author);
+      group.appendChild(div);
+    });
+
+    body.appendChild(group);
+  });
+
+  // Generate markdown
+  lastMarkdown = generateMarkdown(repo, groups, sortedDates);
+
+  $('output').style.display = 'block';
+}
+
+function generateMarkdown(repo, groups, sortedDates) {
+  let md = `# Changelog — ${repo}\n\n`;
+
+  sortedDates.forEach(date => {
+    const d = new Date(date + 'T12:00:00Z');
+    const dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    md += `## ${dateStr}\n\n`;
+
+    groups[date].forEach(c => {
+      const firstLine = c.commit.message.split('\n')[0];
+      const hash = c.sha.substring(0, 7);
+      const author = c.commit.author.name;
+      md += `- \`${hash}\` ${firstLine} — *${author}*\n`;
+    });
+    md += '\n';
+  });
+
+  md += `---\n*Generated by [GitPulse](https://gitpulse-gamma.vercel.app)*\n`;
+  return md;
+}
+
+function copyMarkdown() {
+  navigator.clipboard.writeText(lastMarkdown).then(() => showToast('Markdown copied!'));
+}
+
+function toggleMarkdown() {
+  const el = $('mdPreview');
+  if (el.style.display === 'none') {
+    el.textContent = lastMarkdown;
+    el.style.display = 'block';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+function downloadHtml() {
+  const repo = lastRepo;
+  const groups = {};
+  lastCommits.forEach(c => {
+    const date = c.commit.author.date.split('T')[0];
+    if (!groups[date]) groups[date] = [];
+    groups[date].push(c);
+  });
+  const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+  let html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Changelog — ${repo}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;padding:32px 16px;line-height:1.6}
+.container{max-width:700px;margin:0 auto}
+h1{font-size:1.6rem;margin-bottom:32px;font-weight:700}
+h1 span{color:#58a6ff}
+h2{font-size:.85rem;color:#58a6ff;text-transform:uppercase;letter-spacing:1px;border-bottom:1px solid #30363d;padding-bottom:8px;margin:24px 0 12px}
+li{list-style:none;padding:6px 0;border-bottom:1px solid rgba(48,54,61,0.4);font-size:.9rem}
+li:last-child{border-bottom:none}
+code{font-family:monospace;color:#8b949e;font-size:.82rem}
+em{color:#8b949e;font-style:normal;font-size:.82rem}
+a{color:#58a6ff;text-decoration:none}
+footer{margin-top:32px;padding-top:16px;border-top:1px solid #30363d;font-size:.75rem;color:#8b949e;text-align:center}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Changelog — <span>${repo}</span></h1>
+`;
+
+  sortedDates.forEach(date => {
+    const d = new Date(date + 'T12:00:00Z');
+    const dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    html += `<h2>${dateStr}</h2>\n<ul>\n`;
+    groups[date].forEach(c => {
+      const msg = c.commit.message.split('\n')[0].replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const hash = c.sha.substring(0, 7);
+      const author = c.commit.author.name.replace(/</g,'&lt;');
+      html += `<li><code><a href="${c.html_url}" target="_blank">${hash}</a></code> ${msg} — <em>${author}</em></li>\n`;
+    });
+    html += `</ul>\n`;
+  });
+
+  html += `<footer>Generated by <a href="https://gitpulse-gamma.vercel.app">GitPulse</a></footer>
+</div>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `changelog-${repo.replace('/', '-')}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('HTML changelog downloaded!');
+}
+
+// Enter key triggers generate
+$('repoInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') generate();
+});
+
+// Auto-fill from URL params
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('repo')) {
+  $('repoInput').value = urlParams.get('repo');
+  generate();
+}
+</script>
+
+</body>
+</html>
